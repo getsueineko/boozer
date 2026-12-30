@@ -234,9 +234,9 @@ class Boozer(App):
         if cached is not None:
             self._render_examples_result(panel, formula.name, cached)
             return
+        panel.show_loading()
         if formula.name in self._examples_inflight:
             return
-        panel.show_loading()
         self._examples_inflight.add(formula.name)
         self.run_worker(
             lambda f=formula: self._fetch_examples(f),
