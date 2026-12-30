@@ -112,6 +112,7 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
                 build_deps=[(d, resolve(d) in installed_full_names) for d in raw_build_deps],
                 build_dependency_of=sorted(set(build_dependency_of.get(full, [])) - {short, full}),
                 installed_date=_installed_date(item),
+                outdated=bool(item.get("outdated")),
             )
         )
 

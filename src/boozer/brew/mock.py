@@ -115,6 +115,7 @@ def info_json() -> dict:
             "tap": tap,
             "versions": {"stable": stable_version},
             "installed": [{"version": installed_version, "time": int(now) if name == "deno" else None}],
+            "outdated": installed_version != stable_version,
             "caveats": None,
             "dependencies": deps,
             "build_dependencies": build_deps,
