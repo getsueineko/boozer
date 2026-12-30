@@ -60,7 +60,7 @@ class Boozer(App):
         self.examples_cache: dict[str, ExamplesResult] = {}
         self._current_formula: Formula | None = None
         self._populate_lock = asyncio.Lock()
-        self._size_timer: Timer | None = None
+        self._selection_timer: Timer | None = None
         self._size_inflight: set[str] = set()
         self._examples_inflight: set[str] = set()
 
@@ -165,16 +165,12 @@ class Boozer(App):
 
         detail = self.query_one("#detail", DetailPanel)
         if formula is None:
-            self._cancel_size_timer()
+            self._cancel_selection_timer()
             detail.show(None, "")
             return
 
         cached_size = self.size_cache.get(formula.name)
         detail.show(formula, cached_size or "calculating…")
-        if cached_size is None:
-            self._schedule_size_fetch(formula)
-        else:
-            self._cancel_size_timer()
 
         # Examples are looked up lazily: only fetch (and only ever hit
         # the network or spawn --help) if the panel is actually visible
@@ -183,32 +179,52 @@ class Boozer(App):
         examples_panel = self.query_one("#examples", ExamplesPanel)
         if examples_panel.has_class("visible"):
             self._show_examples_for(formula)
+        else:
+            self._cancel_selection_timer()
+            self._schedule_selection_work(formula)
 
-    def _cancel_size_timer(self) -> None:
-        if self._size_timer is not None:
-            self._size_timer.stop()
-            self._size_timer = None
+    def _cancel_selection_timer(self) -> None:
+        if self._selection_timer is not None:
+            self._selection_timer.stop()
+            self._selection_timer = None
 
-    def _schedule_size_fetch(self, formula: Formula) -> None:
-        self._cancel_size_timer()
-        if formula.name in self._size_inflight:
-            return
-        self._size_timer = self.set_timer(
-            SELECT_DEBOUNCE, lambda f=formula: self._start_size_fetch(f)
+    def _needs_size(self, formula: Formula) -> bool:
+        return formula.name not in self.size_cache and formula.name not in self._size_inflight
+
+    def _needs_examples(self, formula: Formula) -> bool:
+        panel = self.query_one("#examples", ExamplesPanel)
+        return (
+            panel.has_class("visible")
+            and formula.name not in self.examples_cache
+            and formula.name not in self._examples_inflight
         )
 
-    def _start_size_fetch(self, formula: Formula) -> None:
-        self._size_timer = None
+    def _schedule_selection_work(self, formula: Formula) -> None:
+        self._cancel_selection_timer()
+        if not (self._needs_size(formula) or self._needs_examples(formula)):
+            return
+        self._selection_timer = self.set_timer(
+            SELECT_DEBOUNCE, lambda f=formula: self._start_selection_work(f)
+        )
+
+    def _start_selection_work(self, formula: Formula) -> None:
+        self._selection_timer = None
         if self._current_formula is not formula:
             return
-        if formula.name in self.size_cache or formula.name in self._size_inflight:
-            return
-        self._size_inflight.add(formula.name)
-        self.run_worker(
-            lambda f=formula: self._fetch_size(f),
-            thread=True,
-            name=f"size-{formula.name}",
-        )
+        if self._needs_size(formula):
+            self._size_inflight.add(formula.name)
+            self.run_worker(
+                lambda f=formula: self._fetch_size(f),
+                thread=True,
+                name=f"size-{formula.name}",
+            )
+        if self._needs_examples(formula):
+            self._examples_inflight.add(formula.name)
+            self.run_worker(
+                lambda f=formula: self._fetch_examples(f),
+                thread=True,
+                name=f"examples-{formula.name}",
+            )
 
     def _fetch_size(self, formula: Formula) -> None:
         size = brew.get_installed_size(formula.name)
@@ -225,7 +241,7 @@ class Boozer(App):
 
     def _show_examples_for(self, formula: Formula) -> None:
         """Show a cached result immediately, or a loading placeholder
-        plus a background fetch. Never calls get_examples() or
+        plus a debounced background fetch. Never calls get_examples() or
         get_help_text() on the UI thread — a lookup can be a network
         round-trip to a local LLM (see boozer/examples/llm.py) or a
         subprocess call that could hang on a misbehaving binary."""
@@ -233,16 +249,9 @@ class Boozer(App):
         cached = self.examples_cache.get(formula.name)
         if cached is not None:
             self._render_examples_result(panel, formula.name, cached)
-            return
-        panel.show_loading()
-        if formula.name in self._examples_inflight:
-            return
-        self._examples_inflight.add(formula.name)
-        self.run_worker(
-            lambda f=formula: self._fetch_examples(f),
-            thread=True,
-            name=f"examples-{formula.name}",
-        )
+        else:
+            panel.show_loading()
+        self._schedule_selection_work(formula)
 
     def _fetch_examples(self, formula: Formula) -> None:
         examples = get_examples(formula)
@@ -257,11 +266,10 @@ class Boozer(App):
 
     def _on_examples_result(self, name: str, result: ExamplesResult) -> None:
         self._examples_inflight.discard(name)
-        # Only successful example lists are remembered. A help/unavailable
-        # fallback may have come from a failed LLM lookup, so reopening the
-        # panel later should try again instead of sticking until restart.
-        if result.examples:
-            self.examples_cache[name] = result
+        # While the panel is open every result is cached, including help /
+        # unavailable fallbacks. Closing and reopening the panel discards
+        # non-example results so a failed LLM lookup is retried.
+        self.examples_cache[name] = result
         if self._current_formula is not None and self._current_formula.name == name:
             panel = self.query_one("#examples", ExamplesPanel)
             if panel.has_class("visible"):
@@ -296,6 +304,11 @@ class Boozer(App):
         panel = self.query_one("#examples", ExamplesPanel)
         panel.toggle_class("visible")
         if panel.has_class("visible"):
+            self.examples_cache = {
+                name: result
+                for name, result in self.examples_cache.items()
+                if result.examples
+            }
             if self._current_formula is not None:
                 self._show_examples_for(self._current_formula)
             # Focus it so arrow keys / PageUp / PageDown / Home / End
