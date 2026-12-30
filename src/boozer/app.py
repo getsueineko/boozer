@@ -257,7 +257,11 @@ class Boozer(App):
 
     def _on_examples_result(self, name: str, result: ExamplesResult) -> None:
         self._examples_inflight.discard(name)
-        self.examples_cache[name] = result
+        # Only successful example lists are remembered. A help/unavailable
+        # fallback may have come from a failed LLM lookup, so reopening the
+        # panel later should try again instead of sticking until restart.
+        if result.examples:
+            self.examples_cache[name] = result
         if self._current_formula is not None and self._current_formula.name == name:
             panel = self.query_one("#examples", ExamplesPanel)
             if panel.has_class("visible"):
