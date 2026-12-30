@@ -6,6 +6,7 @@ no example-lookup logic — both live in their own packages.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import NamedTuple
 
@@ -54,6 +55,7 @@ class Boozer(App):
         # distinct from "not fetched yet".
         self.examples_cache: dict[str, ExamplesResult] = {}
         self._current_formula: Formula | None = None
+        self._populate_lock = asyncio.Lock()
 
     def compose(self) -> ComposeResult:
         yield Static(id="app-header")
@@ -113,10 +115,10 @@ class Boozer(App):
         self._set_header(error=True)
         self.query_one("#detail", DetailPanel).show_error(message)
 
-    def _on_loaded(self, formulae: list[Formula]) -> None:
+    async def _on_loaded(self, formulae: list[Formula]) -> None:
         self.all_formulae = formulae
         self._set_header(count=len(formulae))
-        self._populate(formulae)
+        await self._populate(formulae)
         self.query_one("#list", ListView).focus()
 
     def _load_weight(self) -> None:
@@ -129,24 +131,25 @@ class Boozer(App):
 
     # -- list / selection ----------------------------------------------------
 
-    def _populate(self, formulae: list[Formula]) -> None:
-        list_view = self.query_one("#list", ListView)
-        list_view.clear()
-        for i, f in enumerate(formulae):
-            name_col = f.name.ljust(16)
-            label = styled(f"[{CHEVRON}]›[/] ")
-            label.append(name_col, style="bold")
-            label.append(f.desc[:48], style="dim")
-            item = ListItem(Label(label))
-            if i % 2 == 1:
-                item.add_class("row-odd")
-            item.formula = f  # type: ignore[attr-defined]
-            list_view.append(item)
-        if formulae:
-            list_view.index = 0
-            self._select(formulae[0])
-        else:
-            self._select(None)
+    async def _populate(self, formulae: list[Formula]) -> None:
+        async with self._populate_lock:
+            list_view = self.query_one("#list", ListView)
+            await list_view.clear()
+            for i, f in enumerate(formulae):
+                name_col = f.name.ljust(16)
+                label = styled(f"[{CHEVRON}]›[/] ")
+                label.append(name_col, style="bold")
+                label.append(f.desc[:48], style="dim")
+                item = ListItem(Label(label))
+                if i % 2 == 1:
+                    item.add_class("row-odd")
+                item.formula = f  # type: ignore[attr-defined]
+                await list_view.append(item)
+            if formulae:
+                list_view.index = 0
+                self._select(formulae[0])
+            else:
+                self._select(None)
 
     def _select(self, formula: Formula | None) -> None:
         self._current_formula = formula
@@ -234,10 +237,10 @@ class Boozer(App):
 
     # -- events ---------------------------------------------------------------
 
-    def on_input_changed(self, event: Input.Changed) -> None:
+    async def on_input_changed(self, event: Input.Changed) -> None:
         query = event.value.lower().strip()
         filtered = [f for f in self.all_formulae if query in f.searchable] if query else self.all_formulae
-        self._populate(filtered)
+        await self._populate(filtered)
 
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         if event.item is not None and hasattr(event.item, "formula"):
