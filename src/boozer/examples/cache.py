@@ -1,5 +1,6 @@
-"""On-disk cache for example lookups, keyed by (formula name, version)
-so an upgrade invalidates stale entries automatically.
+"""On-disk cache for example lookups, keyed by (full formula name,
+version) so tap collisions stay separate and an upgrade invalidates
+stale entries automatically.
 
 Not a provider itself — CachingProvider (in __init__.py) wraps another
 provider with this, so any provider can be made cache-backed by
@@ -22,9 +23,10 @@ CACHE_DIR = Path(
 
 
 def _cache_path(formula: Formula) -> Path:
-    # Slashes in full_name (e.g. "fluxcd/tap/flux") aren't safe filename
-    # characters — key on the short name + version instead.
-    key = f"{formula.name}-{formula.version or 'unknown'}"
+    # Key on full_name so same-named formulae from different taps don't
+    # share a cache entry. Slashes in full_name (e.g. "fluxcd/tap/flux")
+    # aren't safe filename characters, so sanitize them.
+    key = f"{formula.full_name or formula.name}-{formula.version or 'unknown'}"
     safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in key)
     return CACHE_DIR / f"{safe}.json"
 
