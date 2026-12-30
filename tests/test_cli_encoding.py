@@ -23,8 +23,12 @@ def test_run_does_not_crash_on_non_utf8_output():
     assert out.startswith("ok")
 
 
-def test_help_decodes_with_replacement(monkeypatch):
+def test_help_decodes_with_replacement(tmp_path, monkeypatch):
     monkeypatch.delenv("BREW_TUI_MOCK", raising=False)
+    d = tmp_path / "opt" / "someformula" / "bin"
+    d.mkdir(parents=True)
+    (d / "someformula").write_text("#!/bin/sh\n")
+    monkeypatch.setattr(help, "run", lambda cmd: str(tmp_path))
     captured = {}
 
     def fake_run(cmd, **kwargs):
