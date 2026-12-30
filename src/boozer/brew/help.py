@@ -25,6 +25,7 @@ def get_help_text(name: str) -> str | None:
                 [name, flag],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=TIMEOUT_SECONDS,
             )
         except (OSError, subprocess.TimeoutExpired):

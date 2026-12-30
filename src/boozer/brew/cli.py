@@ -14,7 +14,7 @@ def run(cmd: list[str]) -> str:
     human-readable message — never a bare CalledProcessError/OSError
     that would need re-explaining higher up the call stack."""
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=True)
     except FileNotFoundError as e:
         raise RuntimeError(
             f"{cmd[0]} was not found in PATH — make sure Homebrew is installed."
@@ -34,6 +34,7 @@ def du_kb(path: str) -> int:
             ["du", "-sk", path],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=10,
         )
         if result.returncode == 0 and result.stdout.strip():
