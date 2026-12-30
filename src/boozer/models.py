@@ -43,7 +43,6 @@ class Formula:
     deps: list[tuple[str, bool]] = field(default_factory=list)          # (name, currently installed)
     build_deps: list[tuple[str, bool]] = field(default_factory=list)    # (name, currently installed)
     required_by: list[str] = field(default_factory=list)
-    installs_90d: int | None = None
     installed_date: str = ""
 
     @property

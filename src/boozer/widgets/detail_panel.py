@@ -85,8 +85,6 @@ class DetailPanel(VerticalScroll):
         result.append(formula.homepage, style="underline")
         result.append("\n")
         result.append_text(_field("License", formula.license))
-        if formula.installs_90d is not None:
-            result.append_text(styled(f"[bold]Installs (90d):[/] {formula.installs_90d}\n"))
 
         result.append("\n")
         result.append_text(styled("[bold]Status:[/] "))

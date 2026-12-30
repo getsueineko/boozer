@@ -76,35 +76,35 @@ VERSION_OVERRIDES: dict[str, tuple[str, str]] = {
 
 def info_json() -> dict:
     now = datetime(2026, 8, 8, tzinfo=timezone.utc).timestamp()
-    # name -> (desc, homepage, full_name, license, tap, deps, build_deps, conflicts, installs_90d)
+    # name -> (desc, homepage, full_name, license, tap, deps, build_deps, conflicts)
     data: dict[str, tuple] = {
-        "ripgrep": ("Search tool like grep, but faster and respects .gitignore", "https://github.com/BurntSushi/ripgrep", "ripgrep", "MIT/Unlicense", "homebrew/core", ["pcre2"], [], [], 210044),
-        "fzf": ("Command-line fuzzy finder written in Go", "https://github.com/junegunn/fzf", "fzf", "MIT", "homebrew/core", [], [], [], 180221),
-        "htop": ("Improved top (interactive process viewer)", "https://htop.dev/", "htop", "GPL-2.0-only", "homebrew/core", [], [], [], 95120),
-        "neovim": ("Ambitious Vim-fork focused on extensibility and usability", "https://neovim.io/", "neovim", "Apache-2.0", "homebrew/core", [], [], [], 140532),
-        "jq": ("Lightweight and flexible command-line JSON processor", "https://jqlang.github.io/jq/", "jq", "MIT", "homebrew/core", [], [], [], 300817),
-        "wget": ("Internet file retriever", "https://www.gnu.org/software/wget/", "wget", "GPL-3.0-or-later", "homebrew/core", [], [], [], 88012),
-        "ffmpeg": ("Complete multimedia processing toolkit", "https://ffmpeg.org/", "ffmpeg", "GPL-3.0-or-later", "homebrew/core", [], [], [], 260900),
+        "ripgrep": ("Search tool like grep, but faster and respects .gitignore", "https://github.com/BurntSushi/ripgrep", "ripgrep", "MIT/Unlicense", "homebrew/core", ["pcre2"], [], []),
+        "fzf": ("Command-line fuzzy finder written in Go", "https://github.com/junegunn/fzf", "fzf", "MIT", "homebrew/core", [], [], []),
+        "htop": ("Improved top (interactive process viewer)", "https://htop.dev/", "htop", "GPL-2.0-only", "homebrew/core", [], [], []),
+        "neovim": ("Ambitious Vim-fork focused on extensibility and usability", "https://neovim.io/", "neovim", "Apache-2.0", "homebrew/core", [], [], []),
+        "jq": ("Lightweight and flexible command-line JSON processor", "https://jqlang.github.io/jq/", "jq", "MIT", "homebrew/core", [], [], []),
+        "wget": ("Internet file retriever", "https://www.gnu.org/software/wget/", "wget", "GPL-3.0-or-later", "homebrew/core", [], [], []),
+        "ffmpeg": ("Complete multimedia processing toolkit", "https://ffmpeg.org/", "ffmpeg", "GPL-3.0-or-later", "homebrew/core", [], [], []),
         # Illustrates the exact same-name-different-tap collision that
         # boozer.brew.info guards against: this is fluxcd/tap/flux
         # (GitOps CLI), not the unrelated homebrew-core "flux" query
         # language.
-        "flux": ("GitOps toolkit for Kubernetes", "https://fluxcd.io/", "fluxcd/tap/flux", "Apache-2.0", "fluxcd/tap", [], [], [], None),
+        "flux": ("GitOps toolkit for Kubernetes", "https://fluxcd.io/", "fluxcd/tap/flux", "Apache-2.0", "fluxcd/tap", [], [], []),
         # Mirrors deno's real dependency graph: runtime deps that are
         # installed, build deps that aren't kept after building, a
         # conflict, and a reverse-dependency from yt-dlp — itself one of
         # "your" leaves.
         "deno": ("Secure runtime for JavaScript and TypeScript", "https://deno.com/", "deno", "MIT", "homebrew/core",
-                 ["little-cms2", "sqlite"], ["cmake", "lld", "llvm", "ninja", "pkgconf", "rust"], ["dxpy"], 47442),
+                 ["little-cms2", "sqlite"], ["cmake", "lld", "llvm", "ninja", "pkgconf", "rust"], ["dxpy"]),
         "yt-dlp": ("Feature-rich command-line audio/video downloader", "https://github.com/yt-dlp/yt-dlp", "yt-dlp", "Unlicense", "homebrew/core",
-                   ["deno"], [], [], 320980),
+                   ["deno"], [], []),
         # Not leaves themselves — present only so deno's runtime deps
         # resolve to "installed" (✓) rather than "missing" (✕).
-        "little-cms2": ("Small-footprint color management engine", "https://littlecms.com/", "little-cms2", "MIT", "homebrew/core", [], [], [], None),
-        "sqlite": ("Command-line interface for SQLite", "https://sqlite.org/index.html", "sqlite", "blessing", "homebrew/core", [], [], [], None),
+        "little-cms2": ("Small-footprint color management engine", "https://littlecms.com/", "little-cms2", "MIT", "homebrew/core", [], [], []),
+        "sqlite": ("Command-line interface for SQLite", "https://sqlite.org/index.html", "sqlite", "blessing", "homebrew/core", [], [], []),
     }
     formulae = []
-    for name, (desc, home, full_name, license_, tap, deps, build_deps, conflicts, installs_90d) in data.items():
+    for name, (desc, home, full_name, license_, tap, deps, build_deps, conflicts) in data.items():
         installed_version, stable_version = VERSION_OVERRIDES.get(name, ("1.0.0", "1.0.0"))
         entry = {
             "name": name,
@@ -120,7 +120,5 @@ def info_json() -> dict:
             "build_dependencies": build_deps,
             "conflicts_with": conflicts,
         }
-        if installs_90d is not None:
-            entry["analytics"] = {"install": {"90d": {name: installs_90d}}}
         formulae.append(entry)
     return {"formulae": formulae}

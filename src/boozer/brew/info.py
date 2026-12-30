@@ -13,16 +13,6 @@ from ..models import Formula
 from .queries import get_installed_json
 
 
-def _installs_90d(item: dict) -> int | None:
-    try:
-        period = ((item.get("analytics") or {}).get("install") or {}).get("90d") or {}
-        if not period:
-            return None
-        return sum(int(v) for v in period.values())
-    except Exception:
-        return None
-
-
 def _installed_date(item: dict) -> str:
     try:
         installed = item.get("installed") or []
@@ -120,7 +110,6 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
                 deps=[(d, resolve(d) in installed_full_names) for d in raw_deps],
                 build_deps=[(d, resolve(d) in installed_full_names) for d in raw_build_deps],
                 required_by=sorted(set(required_by.get(full, [])) - {short, full}),
-                installs_90d=_installs_90d(item),
                 installed_date=_installed_date(item),
             )
         )
