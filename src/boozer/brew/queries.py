@@ -31,42 +31,6 @@ def get_installed_json() -> dict:
     return orjson.loads(out)
 
 
-def get_formula_info_by_full_name(full_name: str) -> dict | None:
-    """Fetch a single formula's info by its exact tap-qualified name.
-    Unambiguous by construction — used as a targeted re-fetch when the
-    bulk lookup above turns out to have resolved a short name to the
-    wrong tap (see info.py)."""
-    try:
-        out = run(["brew", "info", "--json=v2", full_name])
-        raw = orjson.loads(out)
-    except Exception:
-        return None
-    items = raw.get("formulae", [])
-    return items[0] if items else None
-
-
-def get_full_name_map() -> dict[str, str]:
-    """short name -> tap-qualified full name, read straight from Cellar
-    receipts via `brew list`. This is the ground truth for "what is
-    actually installed" — used to detect when the bulk `--installed`
-    lookup resolved a short name to the wrong tap.
-    """
-    if mock.is_mock():
-        return {}
-    try:
-        out = run(["brew", "list", "--formula", "--full-name"])
-    except RuntimeError:
-        return {}
-    mapping: dict[str, str] = {}
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        short = line.rsplit("/", 1)[-1]
-        mapping.setdefault(short, line)
-    return mapping
-
-
 def get_installed_size(name: str) -> str:
     """Disk usage of one installed keg. Not part of `brew info --json`,
     so this is called lazily, on demand, for whichever formula is

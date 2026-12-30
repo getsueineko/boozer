@@ -10,11 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from ..models import Formula
-from .queries import (
-    get_formula_info_by_full_name,
-    get_full_name_map,
-    get_installed_json,
-)
+from .queries import get_installed_json
 
 
 def _installs_90d(item: dict) -> int | None:
@@ -46,59 +42,53 @@ def _installed_date(item: dict) -> str:
 def get_info(leaf_names: list[str]) -> list[Formula]:
     """Build one Formula per leaf name.
 
-    Name resolution: we fetch info via `--installed` (all installed
-    formulae in one call) rather than querying `brew info --json=v2
-    <name> ...` per formula name. Some short names collide between taps
-    (e.g. the core formula `flux`, an unrelated query language, vs
-    `fluxcd/tap/flux`, the GitOps CLI many people actually install) — a
-    name-based lookup can silently resolve to the wrong formula.
-    `--installed` resolves formulae from their actual install receipts
-    instead, so it normally can't get confused by a same-named formula
-    in a different tap.
-
-    As a second, independent check, we cross-reference every formula's
-    full (tap-qualified) name against `brew list --formula --full-name`
-    — which reads directly off the Cellar/receipts and can't be
-    ambiguous. If it disagrees with what the bulk lookup resolved a name
-    to, that bulk entry is for the WRONG formula — not just its display
-    label, but its desc/homepage/version/license/etc too — so we
-    re-fetch *that one formula* by its exact qualified name (which brew
-    can't get wrong) and use that instead. This only costs an extra
-    `brew info` call for the rare ambiguous case; everything else stays
-    on the fast bulk path.
+    `brew leaves` emits tap-qualified full names (e.g. `fluxcd/tap/flux`)
+    for formulae from third-party taps, while `brew info --installed`
+    gives each formula both its short `name` and its `full_name`. Match
+    leaves by `full_name` so a same-named formula from another tap (the
+    core `flux` vs `fluxcd/tap/flux`) can't be confused or dropped; the
+    short name shown in the list comes from the matched item's `name`.
     """
     if not leaf_names:
         return []
 
     raw = get_installed_json()
     all_items = raw.get("formulae", [])
-    by_name = {item.get("name"): item for item in all_items}
-    installed_names = set(by_name.keys())
-    full_name_map = get_full_name_map()
+    by_full_name: dict[str, dict] = {}
+    canonical: dict[str, str] = {}
+    for item in all_items:
+        full = item.get("full_name") or item.get("name")
+        short = item.get("name")
+        if not full:
+            continue
+        by_full_name[full] = item
+        canonical[full] = full
+        if short:
+            canonical.setdefault(short, full)
+    installed_full_names = set(by_full_name)
 
-    # Reverse-dependency index: for every installed formula, note which
-    # other installed formulae list it as a (build) dependency. This is
-    # what "Required By" surfaces — e.g. you `brew install`ed X
-    # yourself, but Y (which you also installed yourself) happens to
-    # need it too.
+    def resolve(name: str) -> str:
+        return canonical.get(name, name)
+
+    # Reverse build-dependency index: for every installed formula, note
+    # which other installed formulae list it as a build dependency. This
+    # is what "Build dependency of" surfaces — e.g. you `brew install`ed
+    # X yourself, but Y (which you also installed yourself) happened to
+    # need X while building.
     required_by: dict[str, list[str]] = {}
     for item in all_items:
         consumer = item.get("name")
         for dep in (item.get("dependencies") or []) + (item.get("build_dependencies") or []):
-            required_by.setdefault(dep, []).append(consumer)
+            required_by.setdefault(resolve(dep), []).append(consumer)
 
     formulae: list[Formula] = []
     for name in leaf_names:
-        item = by_name.get(name)
+        item = by_full_name.get(name)
         if item is None:
             continue
 
-        true_full_name = full_name_map.get(name)
-        bulk_full_name = item.get("full_name") or name
-        if true_full_name and true_full_name != bulk_full_name:
-            corrected = get_formula_info_by_full_name(true_full_name)
-            if corrected is not None:
-                item = corrected
+        full = item.get("full_name") or name
+        short = item.get("name") or full
 
         # `installed` can have more than one entry if an old version
         # hasn't been cleaned up after `brew upgrade` (Homebrew doesn't
@@ -117,8 +107,8 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
 
         formulae.append(
             Formula(
-                name=name,
-                full_name=true_full_name or item.get("full_name") or name,
+                name=short,
+                full_name=full,
                 desc=item.get("desc") or "(no description)",
                 homepage=item.get("homepage") or "",
                 version=version,
@@ -127,9 +117,9 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
                 tap=item.get("tap") or "unknown",
                 caveats=(item.get("caveats") or "").strip(),
                 conflicts=item.get("conflicts_with") or [],
-                deps=[(d, d in installed_names) for d in raw_deps],
-                build_deps=[(d, d in installed_names) for d in raw_build_deps],
-                required_by=sorted(set(required_by.get(name, [])) - {name}),
+                deps=[(d, resolve(d) in installed_full_names) for d in raw_deps],
+                build_deps=[(d, resolve(d) in installed_full_names) for d in raw_build_deps],
+                required_by=sorted(set(required_by.get(full, [])) - {short, full}),
                 installs_90d=_installs_90d(item),
                 installed_date=_installed_date(item),
             )
