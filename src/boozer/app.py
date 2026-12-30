@@ -142,6 +142,7 @@ class Boozer(App):
         async with self._populate_lock:
             list_view = self.query_one("#list", ListView)
             await list_view.clear()
+            items: list[ListItem] = []
             for i, f in enumerate(formulae):
                 name_col = f.name.ljust(16)
                 label = styled(f"[{CHEVRON}]›[/] ")
@@ -151,7 +152,8 @@ class Boozer(App):
                 if i % 2 == 1:
                     item.add_class("row-odd")
                 item.formula = f  # type: ignore[attr-defined]
-                await list_view.append(item)
+                items.append(item)
+            await list_view.extend(items)
             if formulae:
                 list_view.index = 0
             else:
