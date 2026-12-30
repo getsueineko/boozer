@@ -15,7 +15,7 @@ def is_mock() -> bool:
 
 
 def leaf_names() -> list[str]:
-    return ["ripgrep", "fzf", "htop", "neovim", "jq", "wget", "fluxcd/tap/flux", "ffmpeg", "deno", "yt-dlp"]
+    return ["ripgrep", "fzf", "htop", "neovim", "jq", "wget", "fluxcd/tap/flux", "ffmpeg", "yt-dlp"]
 
 
 SIZES: dict[str, str] = {

@@ -42,7 +42,7 @@ class Formula:
     conflicts: list[str] = field(default_factory=list)
     deps: list[tuple[str, bool]] = field(default_factory=list)          # (name, currently installed)
     build_deps: list[tuple[str, bool]] = field(default_factory=list)    # (name, currently installed)
-    required_by: list[str] = field(default_factory=list)
+    build_dependency_of: list[str] = field(default_factory=list)
     installed_date: str = ""
 
     @property

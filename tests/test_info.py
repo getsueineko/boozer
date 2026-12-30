@@ -34,7 +34,7 @@ def test_tap_leaf_matched_by_full_name(monkeypatch):
     assert flux.display_name == "fluxcd/tap/flux"
     assert flux.deps == [("other/tap/dep", True), ("missing/tap/x", False)]
     assert flux.build_deps == [("rust", True)]
-    assert flux.required_by == ["yt-dlp"]
+    assert flux.build_dependency_of == ["yt-dlp"]
 
 
 def test_mock_leaves_use_full_names(monkeypatch):

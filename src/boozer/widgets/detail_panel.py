@@ -123,10 +123,10 @@ class DetailPanel(VerticalScroll):
                 result.append_text(plain(dep))
                 result.append("\n")
 
-        if formula.required_by:
+        if formula.build_dependency_of:
             result.append("\n")
-            result.append_text(styled("[bold]Required by:[/]\n"))
-            for r in formula.required_by:
+            result.append_text(styled("[bold]Build dependency of:[/]\n"))
+            for r in formula.build_dependency_of:
                 result.append("  ")
                 result.append_text(check)
                 result.append_text(plain(r))

@@ -64,12 +64,13 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
     # which other installed formulae list it as a build dependency. This
     # is what "Build dependency of" surfaces — e.g. you `brew install`ed
     # X yourself, but Y (which you also installed yourself) happened to
-    # need X while building.
-    required_by: dict[str, list[str]] = {}
+    # need X while building. Runtime reverse-dependencies are excluded:
+    # `brew leaves` already omits anything a runtime dependency needs.
+    build_dependency_of: dict[str, list[str]] = {}
     for item in all_items:
         consumer = item.get("name")
-        for dep in (item.get("dependencies") or []) + (item.get("build_dependencies") or []):
-            required_by.setdefault(resolve(dep), []).append(consumer)
+        for dep in item.get("build_dependencies") or []:
+            build_dependency_of.setdefault(resolve(dep), []).append(consumer)
 
     formulae: list[Formula] = []
     for name in leaf_names:
@@ -109,7 +110,7 @@ def get_info(leaf_names: list[str]) -> list[Formula]:
                 conflicts=item.get("conflicts_with") or [],
                 deps=[(d, resolve(d) in installed_full_names) for d in raw_deps],
                 build_deps=[(d, resolve(d) in installed_full_names) for d in raw_build_deps],
-                required_by=sorted(set(required_by.get(full, [])) - {short, full}),
+                build_dependency_of=sorted(set(build_dependency_of.get(full, [])) - {short, full}),
                 installed_date=_installed_date(item),
             )
         )
