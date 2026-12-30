@@ -16,6 +16,7 @@ from textual.binding import Binding
 
 from . import brew
 from .examples import Example, get_examples
+from .markup import styled
 from .models import Formula
 from .theme import CHEVRON
 from .widgets import DetailPanel, ExamplesPanel, ExpiredPanel, WeightPanel
@@ -133,9 +134,10 @@ class Boozer(App):
         list_view.clear()
         for i, f in enumerate(formulae):
             name_col = f.name.ljust(16)
-            item = ListItem(
-                Label(f"[{CHEVRON}]›[/] [bold]{name_col}[/bold][dim]{f.desc[:48]}[/dim]")
-            )
+            label = styled(f"[{CHEVRON}]›[/] ")
+            label.append(name_col, style="bold")
+            label.append(f.desc[:48], style="dim")
+            item = ListItem(Label(label))
             if i % 2 == 1:
                 item.add_class("row-odd")
             item.formula = f  # type: ignore[attr-defined]
