@@ -5,12 +5,17 @@ orchestrates these into the enriched Formula objects the UI wants.
 
 from __future__ import annotations
 
-import os
+from functools import cache
 
 import orjson
 
 from . import mock
 from .cli import du_kb, format_size, run
+
+
+@cache
+def _cellar_path() -> str:
+    return run(["brew", "--cellar"]).strip()
 
 
 def get_leaves() -> list[str]:
@@ -38,8 +43,7 @@ def get_installed_size(name: str) -> str:
     if mock.is_mock():
         return mock.SIZES.get(name, "—")
     try:
-        cellar = run(["brew", "--cellar"]).strip()
-        kb = du_kb(f"{cellar}/{name}")
+        kb = du_kb(f"{_cellar_path()}/{name}")
         return format_size(kb) if kb else "unknown"
     except Exception:
         return "unknown"
@@ -51,7 +55,7 @@ def get_total_installed_size() -> str:
     if mock.is_mock():
         return mock.TOTAL_INSTALLED_SIZE
     try:
-        cellar = run(["brew", "--cellar"]).strip()
+        cellar = _cellar_path()
     except RuntimeError:
         return "unknown"
     kb = du_kb(cellar)

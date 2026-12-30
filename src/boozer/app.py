@@ -14,6 +14,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Input, Label, ListItem, ListView, Static
 from textual.binding import Binding
+from textual.timer import Timer
 
 from . import brew
 from .examples import Example, get_examples
@@ -21,6 +22,9 @@ from .markup import styled
 from .models import Formula
 from .theme import CHEVRON
 from .widgets import DetailPanel, ExamplesPanel, ExpiredPanel, WeightPanel
+
+
+SELECT_DEBOUNCE = 0.2
 
 
 class ExamplesResult(NamedTuple):
@@ -56,6 +60,9 @@ class Boozer(App):
         self.examples_cache: dict[str, ExamplesResult] = {}
         self._current_formula: Formula | None = None
         self._populate_lock = asyncio.Lock()
+        self._size_timer: Timer | None = None
+        self._size_inflight: set[str] = set()
+        self._examples_inflight: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Static(id="app-header")
@@ -147,7 +154,6 @@ class Boozer(App):
                 await list_view.append(item)
             if formulae:
                 list_view.index = 0
-                self._select(formulae[0])
             else:
                 self._select(None)
 
@@ -159,17 +165,16 @@ class Boozer(App):
 
         detail = self.query_one("#detail", DetailPanel)
         if formula is None:
+            self._cancel_size_timer()
             detail.show(None, "")
             return
 
         cached_size = self.size_cache.get(formula.name)
         detail.show(formula, cached_size or "calculating…")
         if cached_size is None:
-            self.run_worker(
-                lambda f=formula: self._fetch_size(f),
-                thread=True,
-                name=f"size-{formula.name}",
-            )
+            self._schedule_size_fetch(formula)
+        else:
+            self._cancel_size_timer()
 
         # Examples are looked up lazily: only fetch (and only ever hit
         # the network or spawn --help) if the panel is actually visible
@@ -179,11 +184,38 @@ class Boozer(App):
         if examples_panel.has_class("visible"):
             self._show_examples_for(formula)
 
+    def _cancel_size_timer(self) -> None:
+        if self._size_timer is not None:
+            self._size_timer.stop()
+            self._size_timer = None
+
+    def _schedule_size_fetch(self, formula: Formula) -> None:
+        self._cancel_size_timer()
+        if formula.name in self._size_inflight:
+            return
+        self._size_timer = self.set_timer(
+            SELECT_DEBOUNCE, lambda f=formula: self._start_size_fetch(f)
+        )
+
+    def _start_size_fetch(self, formula: Formula) -> None:
+        self._size_timer = None
+        if self._current_formula is not formula:
+            return
+        if formula.name in self.size_cache or formula.name in self._size_inflight:
+            return
+        self._size_inflight.add(formula.name)
+        self.run_worker(
+            lambda f=formula: self._fetch_size(f),
+            thread=True,
+            name=f"size-{formula.name}",
+        )
+
     def _fetch_size(self, formula: Formula) -> None:
         size = brew.get_installed_size(formula.name)
         self.call_from_thread(self._on_size_ready, formula.name, size)
 
     def _on_size_ready(self, name: str, size: str) -> None:
+        self._size_inflight.discard(name)
         self.size_cache[name] = size
         if self._current_formula is not None and self._current_formula.name == name:
             # reset_scroll=False: this only updates the Size line once
@@ -202,7 +234,10 @@ class Boozer(App):
         if cached is not None:
             self._render_examples_result(panel, formula.name, cached)
             return
+        if formula.name in self._examples_inflight:
+            return
         panel.show_loading()
+        self._examples_inflight.add(formula.name)
         self.run_worker(
             lambda f=formula: self._fetch_examples(f),
             thread=True,
@@ -221,6 +256,7 @@ class Boozer(App):
         self.call_from_thread(self._on_examples_result, formula.name, result)
 
     def _on_examples_result(self, name: str, result: ExamplesResult) -> None:
+        self._examples_inflight.discard(name)
         self.examples_cache[name] = result
         if self._current_formula is not None and self._current_formula.name == name:
             panel = self.query_one("#examples", ExamplesPanel)
