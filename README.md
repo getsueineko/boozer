@@ -38,6 +38,7 @@ boozer/
 ├── app.py              — Textual App: composition + event wiring only
 ├── boozer.tcss           — all styling (external stylesheet, not embedded in .py)
 ├── models.py               — Formula: pure data, zero I/O
+├── markup.py               — safe rich.text.Text builders (plain/styled), no markup parsing of external text
 ├── theme.py                  — palette hex constants (used by inline Rich markup)
 ├── brew/                       — everything that talks to `brew`/`du`/the filesystem
 │   ├── cli.py                    — raw subprocess primitives (run, du_kb, format_size)
@@ -57,6 +58,7 @@ boozer/
 └── widgets/                      — Textual widgets, presentation only
     ├── detail_panel.py
     ├── examples_panel.py
+    ├── expired_panel.py
     └── weight_panel.py
 ```
 

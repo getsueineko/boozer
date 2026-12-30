@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 
 def is_mock() -> bool:
-    return bool(os.environ.get("BREW_TUI_MOCK"))
+    return os.environ.get("BREW_TUI_MOCK", "").strip().lower() in ("1", "true", "yes")
 
 
 def leaf_names() -> list[str]:
